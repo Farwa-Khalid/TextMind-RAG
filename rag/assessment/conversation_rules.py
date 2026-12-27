@@ -145,6 +145,69 @@ def _is_whole_message(text, compiled_patterns):
     )
 
 
+# ============================================================
+# Not understanding the question
+# ============================================================
+# "I can't get you", "please repeat the question", "what do you mean?"
+# The person wants the question again in other words. This is never a
+# complaint and never a wish to stop.
+
+_NOT_UNDERSTOOD_THING = (
+    r"(?:you|it|this|that|this one|that one|the question|your question|"
+    r"this question|that question|what you mean|what you said|"
+    r"what you are asking|what you're asking|what youre asking|"
+    r"what you are saying|what you're saying|what youre saying)"
+)
+_SIMPLER = (
+    r"(?:\s+(?:in|with)\s+(?:simpler|easier|other|different|simple|easy)"
+    r"\s+words|\s+(?:more\s+)?(?:simply|clearly)|\s+in a different way|"
+    r"\s+another way|\s+differently)?"
+)
+_REPHRASE_VERB = (
+    r"(?:repeat|rephrase|reword|explain|clarify|say|ask|put)"
+)
+
+CLARIFY_PATTERNS = [
+    # "I can't get you", "I don't understand the question", "I didn't follow"
+    rf"i (?:(?:still|really|just) )?(?:can't|cant|cannot|can not|couldn't|couldnt|don't|"
+    rf"dont|do not|didn't|didnt|did not) (?:really |quite |fully )?"
+    rf"(?:get|understand|follow|understood|got)"
+    rf"(?: {_NOT_UNDERSTOOD_THING})?",
+    rf"(?:i am|i'm|im) (?:not )?(?:sure|clear) (?:what|about) "
+    rf"{_NOT_UNDERSTOOD_THING}",
+    r"(?:i am|i'm|im) (?:not sure what you mean|confused|lost|not following)",
+    r"not (?:getting|understanding|following)(?: you| it| this| the question)?",
+    r"(?:i )?(?:don't|dont|didn't|didnt) get (?:it|that|this)",
+    # "What do you mean?", "What does that mean?"
+    r"what do you mean(?: by (?:that|this|it))?",
+    r"what does (?:that|this|it|the question) mean",
+    r"(?:what|which) (?:are|were) you asking",
+    # "Can you repeat the question?", "Please rephrase it in simpler words"
+    rf"(?:can|could|would|will) you (?:(?:please|pls|kindly) )?"
+    rf"{_REPHRASE_VERB}(?: {_NOT_UNDERSTOOD_THING})?(?: again)?{_SIMPLER}"
+    rf"(?: for me)?",
+    rf"(?:please |pls |kindly )?{_REPHRASE_VERB} "
+    rf"(?:{_NOT_UNDERSTOOD_THING}|again)(?: again)?{_SIMPLER}(?: for me)?",
+    r"say (?:that|it) again",
+    r"come again",
+    r"(?:the |your |this )?question is (?:not clear|unclear|confusing)",
+    r"(?:it's|its|it is|that's|thats|that is|this is) "
+    r"(?:not clear|unclear|confusing)",
+    r"(?:sorry|pardon|pardon me|huh|what)",
+]
+
+_CLARIFY_RE = _compile_whole_message(CLARIFY_PATTERNS)
+
+
+def asks_to_rephrase(text):
+    """
+    True when the whole message says the person did not understand the
+    question or asks for it again ("I can't get you", "please repeat").
+    """
+
+    return _is_whole_message(text, _CLARIFY_RE)
+
+
 def user_wants_to_stop(text):
     """True when the whole message is a request to end the session."""
 

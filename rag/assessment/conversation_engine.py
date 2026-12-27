@@ -39,13 +39,17 @@ from rag.assessment.assessment_state import (
 
 from rag.assessment.adaptive_controller import (
     ASSESSMENT_ATTRIBUTES,
+    describe_evidence_objective,
+    find_missing_evidence,
     get_next_assessment_objective,
+    rank_missing_evidence,
 )
 
 from rag.assessment.conversation_rules import (
     normalize_text,
     user_wants_to_stop,
     is_conversation_complaint,
+    asks_to_rephrase,
     is_general_worry_denial,
     read_confirmation,
 )
@@ -98,6 +102,23 @@ APOLOGY = (
     "I'm sorry. I may have misunderstood you "
     "or repeated a question."
 )
+
+# When the person did not understand the question ("I can't get you").
+CLARIFY_SIMPLER = "No problem, let me put it another way."
+CLARIFY_SAME = "No problem, here is the question again."
+
+# The continue/stop question in plainer words.
+SIMPLE_CONFIRMATION_QUESTION = (
+    "Shall we keep going with the questions, or would you like to stop "
+    "for now?"
+)
+
+# Times in a row a question is reworded. After that the reply is read
+# as an ordinary answer, so the person is never stuck on one question.
+MAX_CLARIFICATIONS_IN_A_ROW = 2
+
+# Said when the conversation picks up again after a pause.
+RESUME_MESSAGE = "Thank you. Let's pick up where we left off."
 
 # Maximum number of unclear answers allowed per objective.
 MAX_UNCLEAR_ATTEMPTS = 2
@@ -432,6 +453,76 @@ def get_semantic_evidence(
 # Main turn processing
 # ============================================================
 
+
+def objective_in_topic(state, construct):
+    """
+    The next open objective in one topic (construct), or None. Used to
+    pick up the same topic after a pause.
+    """
+
+    if not construct:
+        return None
+
+    missing = find_missing_evidence(state, construct=construct)
+
+    if not missing:
+        return None
+
+    selected = rank_missing_evidence(missing)[0]
+
+    return {
+        "construct": selected["construct"],
+        "attribute": selected["attribute"],
+        "priority": selected["priority"],
+        "objective": describe_evidence_objective(selected),
+    }
+
+
+def clarify_question(state, was_awaiting_open=False, clarifications=0):
+    """
+    The person did not understand the last question ("I can't get you",
+    "please repeat the question"): ask it again in simpler words. The
+    reply is not evidence and never counts as an attempt, so the next
+    answer still belongs to the same question.
+    """
+
+    conversation = state["conversation"]
+    history = conversation["history"]
+    objective = conversation.get("last_objective")
+
+    # Still waiting for an answer to the open follow-up.
+    if was_awaiting_open:
+        conversation["awaiting_open_followup"] = True
+
+    question = last_assistant_question(history[:-1])
+
+    try:
+        from rag.llm.llm_question_generator import rephrase_question
+        rephrased = rephrase_question(question)
+    except Exception:
+        rephrased = {"text": question, "source": "same"}
+
+    say(
+        conversation,
+        CLARIFY_SIMPLER if rephrased["source"] == "gemini" else CLARIFY_SAME,
+    )
+    ask(conversation, rephrased["text"], objective)
+
+    conversation["last_objective"] = objective
+    conversation["clarifications_in_a_row"] = clarifications + 1
+
+    return {"status": "clarified_question"}
+
+
+def clarify_confirmation(conversation):
+    """The continue/stop question again, in plainer words."""
+
+    say(conversation, "No problem.")
+    ask(conversation, SIMPLE_CONFIRMATION_QUESTION)
+
+    return {"status": "awaiting_confirmation"}
+
+
 def process_user_response(state, user_response):
     """
     Process one user response and generate the next question.
@@ -495,11 +586,21 @@ def process_user_response(state, user_response):
     # True when the reply only says "continue".
     confirmation_only = False
 
+    # The objective to pick up again after "continue", if any.
+    resume_from = None
+
+    # Questions reworded in a row because the person did not
+    # understand them; any other reply starts the count again.
+    clarifications = conversation.pop("clarifications_in_a_row", 0)
+
     # --------------------------------------------------------
     # 2. Handle pending continue/stop confirmation
     # --------------------------------------------------------
 
     if conversation.get("awaiting_continue_confirmation", False):
+
+        if asks_to_rephrase(user_response):
+            return clarify_confirmation(conversation)
 
         reply = read_confirmation(user_response)
 
@@ -513,6 +614,9 @@ def process_user_response(state, user_response):
 
                 handle_risk(conversation)
                 return None
+
+            if intent == "needs_clarification":
+                return clarify_confirmation(conversation)
 
             if intent == "wants_to_stop":
                 reply = "stop"
@@ -528,7 +632,10 @@ def process_user_response(state, user_response):
             confirmed_continue = True
             confirmation_only = reply == "continue"
 
-            say(conversation, "Thank you. We can continue the assessment.")
+            # The topic the conversation was on before the pause.
+            resume_from = conversation.pop("paused_objective", None)
+
+            say(conversation, RESUME_MESSAGE)
 
         elif reply == "stop":
 
@@ -589,6 +696,16 @@ def process_user_response(state, user_response):
     # already answered (listed phrase or a "complaint" label).
     objects_to_repeat = False
 
+    # "I can't get you", "please repeat the question": the question is
+    # asked again in simpler words. Not a complaint, not an attempt.
+    can_clarify = (
+        not confirmed_continue
+        and clarifications < MAX_CLARIFICATIONS_IN_A_ROW
+    )
+
+    if can_clarify and asks_to_rephrase(user_response):
+        return clarify_question(state, was_awaiting_open, clarifications)
+
     if not confirmed_continue:
 
         # Listed phrases are matched without an API call.
@@ -609,6 +726,11 @@ def process_user_response(state, user_response):
 
                 handle_risk(conversation)
                 return None
+
+            if intent == "needs_clarification" and can_clarify:
+                return clarify_question(
+                    state, was_awaiting_open, clarifications
+                )
 
             # Wording the rules do not list, such as "there is nothing
             # bothering me", is read by meaning. It only records a
@@ -705,6 +827,7 @@ def process_user_response(state, user_response):
                 objective_key,
             )
 
+        conversation["paused_objective"] = previous_objective
         conversation["last_objective"] = None
         conversation["awaiting_continue_confirmation"] = True
 
@@ -971,6 +1094,7 @@ def process_user_response(state, user_response):
     if (
         confirmation_only
         and previous_objective is None
+        and resume_from is None
         and not conversation.get("current_concern")
     ):
 
@@ -1000,6 +1124,7 @@ def process_user_response(state, user_response):
     # Keep the information, then ask before continuing.
     if complaint_with_details:
 
+        conversation["paused_objective"] = previous_objective
         conversation["last_objective"] = None
         conversation["awaiting_continue_confirmation"] = True
 
@@ -1163,7 +1288,10 @@ def process_user_response(state, user_response):
 
     while True:
 
-        objective = get_next_assessment_objective(state)
+        # After a pause, the topic the person was on comes first.
+        objective = objective_in_topic(
+            state, (resume_from or {}).get("construct")
+        ) or get_next_assessment_objective(state)
 
         logger.info("\nNEXT ASSESSMENT OBJECTIVE: %s", objective)
 

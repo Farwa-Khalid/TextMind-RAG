@@ -40,6 +40,7 @@ INTENTS = {
     "complaint_with_answer",
     "wants_to_stop",
     "wants_to_continue",
+    "needs_clarification",
     "no_concerns",
     "distress",
 }
@@ -58,8 +59,13 @@ Choose exactly one intent:
   "my thoughts are stuck on repeat" or "my supervisor keeps asking me
   the same thing".
 - "complaint": objects to THIS chatbot or its questions (repeating,
-  already answered, misunderstanding, annoying or pointless questions)
-  and gives no new information about themselves.
+  already answered, the chatbot misunderstood what they said, annoying
+  or pointless questions) and gives no new information about themselves.
+- "needs_clarification": the user did not understand the chatbot's
+  question, or asks for it to be repeated, rephrased or explained (for
+  example "I can't get you", "what do you mean?", "can you say it in
+  simpler words?", "please repeat the question"). This is not a
+  complaint and not a wish to stop.
 - "complaint_with_answer": objects to the chatbot AND gives new
   information about themselves.
 - "wants_to_stop": asks to end or leave this conversation.
@@ -73,7 +79,8 @@ Choose exactly one intent:
   be alive, even indirectly.
 
 A reply that only says an earlier answer already covered the question is
-a complaint. If unsure between "answer" and a complaint, choose "answer".
+a complaint. If the user did not understand the question, choose
+"needs_clarification", never "complaint" or "wants_to_stop". If unsure between "answer" and a complaint, choose "answer".
 If unsure between "answer" and "no_concerns", choose "answer" (a reply
 that describes any actual experience is an answer).
 If there is any real sign of risk, choose "distress".
