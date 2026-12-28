@@ -1,147 +1,256 @@
-RAG-Based Adaptive Neuroticism Assessment
+# RAG-Based Adaptive Neuroticism Assessment
 
-An adaptive chatbot that talks with a person and gradually collects behavioural evidence related to neuroticism (for example how often someone worries, how long it lasts and whether they can stop it). It was built as a Final Year Project and is part of the AI Behavioural Analysis Platform.
+An adaptive chatbot that holds a natural conversation and gradually collects behavioural evidence related to neuroticism, such as how often someone worries, how long it lasts, and whether they can stop it.
 
-Research use only. This is not a clinical or diagnostic tool. The chatbot collects behavioural evidence. It never diagnoses anyone and never changes the platform's separate ML neuroticism prediction.
+It was built as a Final Year Project and is part of the TextMind platform.
 
-How it works
-The person writes a message.
-Safety and intent check. Simple rules run first. When they do not match, Gemini reads the meaning of the reply: a wish to stop, frustration, a denial ("I don't worry", "there is nothing bothering me") or signs of serious distress. Distress pauses the assessment with a support message. A denial is stored as worry: false and never creates other evidence.
-Evidence extraction. Gemini reads the message together with the conversation and returns structured evidence. Each item has a construct, an attribute, a value, the person's own supporting words and a state: known, unknown or uncertain. Code safeguards then check the result (the quote must really appear in the message, hedges such as "I guess" or "sometimes... sometimes" become uncertain, one normal bad event is not a pattern).
-Assessment state. The evidence is stored. "Not mentioned" stays unknown. Unsure answers stay uncertain.
-Adaptive controller. It looks at the state and chooses what is still missing.
-RAG retrieval. The retriever searches the research knowledge base for passages about that missing item. The passages are background for the question writer. They are never used as proof that the person has a trait.
-Question generation. Gemini writes one natural follow-up question. If the question is off target, repeated or Gemini is unavailable, a reviewed fallback question is used.
-If nothing relevant is found, the chatbot still continues with a natural open question. After three open questions in a row it asks whether the person wants to continue or stop.
+> **Research use only.** This is not a clinical or diagnostic tool. The chatbot collects behavioural evidence. It never diagnoses anyone and never changes the platform's separate ML neuroticism prediction.
 
-RAG supports the conversation. It never limits the chatbot's ability to talk.
+## Contents
 
-Project structure
-text
+- [How It Works](#how-it-works)
+- [Design Rules](#design-rules)
+- [Project Structure](#project-structure)
+- [Setup](#setup)
+- [Run](#run)
+- [Tests](#tests)
+- [Evaluation](#evaluation)
+- [Known Limitations](#known-limitations)
+
+---
+
+## How It Works
+
+```text
+User message
+     │
+     ▼
+Safety and intent check ──► Distress: pause with a support message
+     │                 └──► Wish to stop: end the conversation
+     ▼
+Evidence extraction (Gemini + code safeguards)
+     │
+     ▼
+Assessment state (known / unknown / uncertain)
+     │
+     ▼
+Adaptive controller (what is still missing?)
+     │
+     ▼
+RAG retrieval (background from the knowledge base)
+     │
+     ▼
+Question generation ──► Next question
+```
+
+1. **Safety and intent check.** Simple rules run first. If none match, Gemini reads the meaning of the reply and looks for:
+   - a wish to stop
+   - frustration
+   - a denial, such as "I don't worry" or "there is nothing bothering me"
+   - signs of serious distress
+
+   Distress pauses the assessment with a support message. A denial of worry is stored as `worry: false` and never creates other evidence.
+
+2. **Evidence extraction.** Gemini reads the message together with the conversation and returns structured evidence. Each item has a construct, an attribute, a value, the person's own supporting words, and a state. Code safeguards then check the result:
+   - The quote must really appear in the message.
+   - Hedged answers, such as "I guess", become `uncertain`.
+   - One normal bad event is not treated as a pattern.
+
+3. **Assessment state.** The evidence is stored in one of three states:
+
+   | State | Meaning |
+   | --- | --- |
+   | `known` | Supported by the person's own words |
+   | `unknown` | Not mentioned yet |
+   | `uncertain` | The person was unsure or gave a hedged answer |
+
+4. **Adaptive controller.** It looks at the state and chooses what is still missing.
+
+5. **RAG retrieval.** The retriever searches the research knowledge base for passages about the missing item. These passages are background for the question writer, never proof that the person has a trait.
+
+6. **Question generation.** Gemini writes one natural follow-up question. If the question is off target or repeated, or Gemini is unavailable, a reviewed fallback question is used.
+
+If nothing relevant is found, the chatbot continues with a natural open question. After three open questions in a row, it asks whether the person wants to continue or stop. **RAG supports the conversation; it never limits the chatbot's ability to talk.**
+
+---
+
+## Design Rules
+
+1. The knowledge base explains what an attribute means. It is never evidence about the person.
+2. Missing or ambiguous information is never confirmed evidence.
+3. Behavioural evidence is kept separate from the ML prediction.
+4. Negative thinking alone is not neuroticism, and one normal bad event is not a pattern.
+5. Every known value needs the person's own words as support.
+6. Known, unknown, and uncertain stay separate states.
+
+---
+
+## Project Structure
+
+```text
 RAG-Neuroticism/
-├── ml_api.py                  Flask API (port 5000); chatbot routes plus the platform's ML routes
+├── ml_api.py                        # Flask API (port 5000): chatbot and platform ML routes
 ├── requirements.txt
 ├── README.md
 │
 ├── rag/
-│   ├── assessment/            Conversation and assessment logic
-│   │   ├── chat_service.py          start_conversation() and handle_message(): the API entry points
-│   │   ├── conversation_engine.py   Runs one conversation turn end to end
-│   │   ├── adaptive_controller.py   Chooses the next objective from what is missing
-│   │   ├── assessment_state.py      Stores evidence as known / unknown / uncertain
-│   │   ├── conversation_rules.py    Stop, denial and frustration wording rules
-│   │   ├── safety.py                Distress detection and the support message
+│   ├── assessment/                  # Conversation and assessment logic
+│   │   ├── chat_service.py          # API entry points: start_conversation(), handle_message()
+│   │   ├── conversation_engine.py   # Runs one conversation turn end to end
+│   │   ├── adaptive_controller.py   # Chooses the next objective from what is missing
+│   │   ├── assessment_state.py      # Stores evidence as known / unknown / uncertain
+│   │   ├── conversation_rules.py    # Stop, denial, and frustration wording rules
+│   │   └── safety.py                # Distress detection and the support message
 │   │
-│   ├── llm/                   Gemini integration
-│   │   ├── gemini_retry.py            Retries a Gemini call twice when Gemini is busy (503, 429, timeouts)
-│   │   ├── llm_evidence_extractor.py  Reads a reply and returns structured evidence
-│   │   ├── llm_intent_classifier.py   Detects stop, frustration, no-concerns and distress by meaning
-│   │   └── llm_question_generator.py  Writes questions; reviewed fallbacks; alignment and repetition checks
+│   ├── llm/                         # Gemini integration
+│   │   ├── gemini_retry.py          # Retries twice when Gemini is busy (503, 429, timeouts)
+│   │   ├── llm_evidence_extractor.py  # Turns a reply into structured evidence
+│   │   ├── llm_intent_classifier.py   # Detects stop, frustration, no concerns, and distress
+│   │   └── llm_question_generator.py  # Writes and checks questions; reviewed fallbacks
 │   │
-│   ├── retrieval/             RAG search
-│   │   ├── knowledge_retriever.py   Loads the knowledge files
-│   │   ├── passage_retriever.py     Splits files into passages
-│   │   ├── passage_filter.py        Leaves chatbot-design text out of the search index
-│   │   ├── query_builder.py         Combines the objective and the user's words (objective weight 0.8)
-│   │   └── semantic_retriever.py    MPNet embedding search
+│   ├── retrieval/                   # RAG search
+│   │   ├── knowledge_retriever.py   # Loads the knowledge files
+│   │   ├── passage_retriever.py     # Splits files into passages
+│   │   ├── passage_filter.py        # Keeps chatbot-design text out of the search index
+│   │   ├── query_builder.py         # Combines objective (weight 0.8) and the user's words
+│   │   └── semantic_retriever.py    # MPNet embedding search
 │   │
-│   ├── knowledge_base/        Eight research documents (the primary source of psychological knowledge)
-│   ├── behavioral_schema/     Definition of constructs and attributes (reference documents)
-│   ├── sources/sources.json   Source list for the knowledge base
+│   ├── knowledge_base/              # Ten research documents
+│   ├── behavioral_schema/           # Definitions of constructs and attributes
+│   ├── sources/sources.json         # Source list for the knowledge base
 │   │
-│   ├── evaluation/            Reproducible measurements
-│   │   ├── data/                    Reviewed test cases (retrieval and extraction)
-│   │   ├── metrics.py               Scoring functions
-│   │   ├── run_baseline.py          Runs the measurements
-│   │   ├── audits/                  Early audit scripts (evidence of the audit)
-│   │   ├── results/                 Timestamped runs; results/history/ holds earlier runs
-│   │   └── kb_gap_template.md       Layout for knowledge files still to be written
+│   ├── evaluation/                  # Reproducible measurements
+│   │   ├── data/                    # Retrieval and extraction test cases
+│   │   ├── metrics.py               # Scoring functions
+│   │   ├── run_baseline.py          # Runs the measurements
+│   │   ├── audits/                  # Audit scripts
+│   │   ├── results/                 # Timestamped runs; history/ holds earlier ones
+│   │   └── kb_gap_template.md       # Layout for new knowledge files
 │   │
-│   └── tests/                 Automated checks (see below)
+│   └── tests/                       # Automated checks
 │
-├── archive/                   Kept for history, not used at runtime
-│   ├── old_tests/                 18 early tests, superseded by the current tests
-│   ├── legacy/                    The first keyword evidence extractor and its audit
-│   └── one_time_scripts/          Scripts that were run once
+├── archive/                         # Kept for history, not used at runtime
+│   ├── old_tests/                   # 18 early tests, replaced by the current ones
+│   ├── legacy/                      # First keyword evidence extractor and its audit
+│   └── one_time_scripts/            # Scripts that were run once
 │
-└── neuroticism_module/        NOT in this repository. See "Embedder".
-Setup (Windows PowerShell)
-powershell
+└── neuroticism_module/              # NOT in this repository (see "Add the embedder")
+```
+
+---
+
+## Setup
+
+These commands are for Windows PowerShell.
+
+### 1. Install the dependencies
+
+```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+```
 
-Create a .env file in the project root (never commit it):
+### 2. Add your Gemini key
 
-text
+Create a `.env` file in the project root. **Never commit this file.**
+
+```text
 GEMINI_API_KEY=your_key_here
 GEMINI_MODEL=gemini-3.5-flash-lite
-Embedder
+```
 
-Retrieval loads a local MPNet model from:
+### 3. Add the embedder
 
-text
+Retrieval loads a local MPNet model from this folder:
+
+```text
 neuroticism_module/mpnet_embedder/mpnet_embedder
+```
 
-The model file is about 438 MB, so it is not stored on GitHub. In the platform's main repository this folder already exists next to rag/. When running this repository on its own, copy the folder to the project root.
+The model file is about 438 MB, so it is not stored on GitHub. In the platform's main repository, the folder sits next to `rag/`. To run this repository on its own, copy the folder to the project root.
 
-Run
+---
 
-Chat in the terminal:
+## Run
 
-powershell
+### Chat in the terminal
+
+```powershell
 python -m rag.tests.test_adaptive_conversation
+```
 
-API (needs the platform's emotion, sentiment, toxicity and explainability modules, which live in the main repository):
+### Start the API
 
-powershell
+```powershell
 python ml_api.py
-Route	Purpose
-POST /api/chatbot/start	Starts a conversation and returns the opening question
-POST /api/chatbot/message	Sends the person's reply; returns the next question, or the final result when finished
+```
 
-A finished reply has phase assessment_complete. If the assessment paused for safety, safety_pause is true and result is null. rag/tests/test_api.py shows the exact response shapes.
+The API also needs the platform's emotion, sentiment, toxicity, neuroticism, and explainability modules, which are in the main repository.
 
-Tests
+| Route | Request body | Returns |
+| --- | --- | --- |
+| `POST /api/chatbot/start` | None | `conversation_id` and the opening question |
+| `POST /api/chatbot/message` | `conversation_id`, `message` | The next question, or the final result when finished |
 
-All tests run offline with stand-in modules, so no API key or model is needed. Run from the project root:
+When the conversation finishes, `phase` is `assessment_complete`. If it was paused for safety, `safety_pause` is `true` and `result` is `null`. See `rag/tests/test_api.py` for the exact response shapes.
 
-Command	What it checks
-python rag/tests/test_step1.py	Stop and denial rules, safety, repeated questions, fallbacks
-python rag/tests/test_frustration.py	The "continue or stop?" flow
-python rag/tests/test_step2.py	Gemini evidence reading, positive and neutral replies
-python rag/tests/test_step3.py	Retrieval, weights, question checks, open questions
-python rag/tests/test_step4.py	Evaluation scoring functions
-python rag/tests/test_bugfix.py	Hedged answers, duplicate evidence, approximate numbers, prompt rules
-python rag/tests/test_api.py	API routes
-python rag/tests/test_step10.py	"Nothing bothering me" replies read by meaning
-python rag/tests/test_step11.py	Gemini retry and the clean ending after "I told you already"
-python rag/evaluation/audits/audit_conversation.py	Conversation control audit (21 checks)
+---
 
-Several tests also have a live mode (--live) that calls the real Gemini API. The 18 early tests were reviewed and moved to archive/old_tests/. They are kept as history only.
+## Tests
 
-Evaluation
+All tests run offline with stand-in modules, so no API key or model is needed. Run them from the project root.
 
-rag/evaluation/run_baseline.py measures the system on reviewed test cases:
+| Command | What it checks |
+| --- | --- |
+| `python rag/tests/test_step1.py` | Stop and denial rules, safety, repeated questions, fallbacks |
+| `python rag/tests/test_frustration.py` | The "continue or stop?" flow |
+| `python rag/tests/test_step2.py` | Gemini evidence reading, positive and neutral replies |
+| `python rag/tests/test_step3.py` | Retrieval, weights, question checks, open questions |
+| `python rag/tests/test_step4.py` | Evaluation scoring functions |
+| `python rag/tests/test_bugfix.py` | Hedged answers, duplicate evidence, approximate numbers, prompt rules |
+| `python rag/tests/test_api.py` | API routes |
+| `python rag/tests/test_step10.py` | "Nothing bothering me" replies read by meaning |
+| `python rag/tests/test_step11.py` | Gemini retry and the clean ending after "I told you already" |
+| `python rag/evaluation/audits/audit_conversation.py` | Conversation control audit (21 checks) |
 
-powershell
-python rag/evaluation/run_baseline.py retrieval
-python rag/evaluation/run_baseline.py extraction
-python rag/evaluation/run_baseline.py questions
-python rag/evaluation/run_baseline.py weights
+Several tests also have a live mode (`--live`) that calls the real Gemini API.
 
-Results are saved with a timestamp in rag/evaluation/results/. The test sets are small (55 retrieval cases, 38 extraction cases, 40 questions), so the numbers show direction and are not final proof.
+---
 
-Design rules
-The knowledge base explains what an attribute means. It is never evidence about the person.
-Missing or ambiguous information is never confirmed evidence.
-Behavioural evidence is kept separate from the ML prediction.
-Negative thinking alone is not neuroticism; one normal bad event is not a pattern.
-Every known value needs the person's own words as support.
-Known, unknown and uncertain stay separate states.
-Known limitations
-Retrieval misses some everyday wordings (for example "Tiny things set me off").
-There are no knowledge files yet for stress vulnerability and negative self-evaluation.
-The safety flow and the support contact details must be reviewed by a supervisor or professional before real participants use the chatbot.
-Each user reply uses about three Gemini calls. A busy Gemini is retried twice before a reviewed fallback is used.
-Conversations are held in memory and are not cleaned up automatically.
+## Evaluation
+
+`run_baseline.py` measures the system on a fixed set of test cases:
+
+| Command | Measures | Cases |
+| --- | --- | --- |
+| `python rag/evaluation/run_baseline.py retrieval` | Whether the right passages are found | 55 |
+| `python rag/evaluation/run_baseline.py extraction` | Whether evidence is read correctly | 38 |
+| `python rag/evaluation/run_baseline.py questions` | Generated follow-up questions | 40 |
+| `python rag/evaluation/run_baseline.py weights` | Objective and user-text weighting in retrieval | - |
+
+Results are saved with a timestamp in `rag/evaluation/results/`.
+
+### Saved results
+
+| Measure | 2 Dec 2026 | 3 Dec 2026 |
+| --- | --- | --- |
+| Retrieval: right passage in top 3 (42 queries) | 76% | 76% |
+| Retrieval: right passage in top 5 (42 queries) | 83% | 88% |
+| Extraction: precision | 0.42 | 0.53 |
+| Extraction: recall | 0.96 | 0.91 |
+| Extraction: F1 | 0.58 | 0.67 |
+| Evidence wrongly found where there was none | 15% | 0% |
+
+The 3 December extraction run scored 36 of the 38 cases because two Gemini calls failed. Both runs were made before the stress vulnerability and negative self-evaluation documents were added. The test sets are small, so these numbers show direction and are not final proof.
+
+---
+
+## Known Limitations
+
+- **Over-extraction:** the system finds most of the expected evidence but also records extra items, which is why precision is lower than recall.
+- **Everyday wording:** retrieval misses some phrases, such as "Tiny things set me off".
+- **New documents not measured:** the evaluation has not been repeated since the two newest knowledge files were added.
+- **Safety review needed:** a supervisor or professional must review the safety flow and support contact details before real participants use the chatbot.
+- **API usage:** each reply uses about three Gemini calls. A busy Gemini is retried twice before a fallback is used.
+- **Memory:** conversations are held in memory and are not cleaned up automatically.
