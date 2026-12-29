@@ -23,11 +23,10 @@ from rag.assessment.assessment_state import update_model_output
 from rag.assessment.chat_service import start_conversation, handle_message
 
 from emotion_module.emotion_model import detect_emotions
-from sentiment_module.sentiment_model import detect_sentiment, explain_sentiment
 from toxicity_module.toxicity_model import detect_toxicity
 from neuroticism_module.neuroticism_model import predict_neuroticism
 from explainability import explain as explain_prediction
-
+from sentiment_module.sentiment_model import detect_sentiment, explain_sentiment, quick_mixed
 # ==========================================
 
 app = Flask(__name__)
@@ -179,6 +178,11 @@ def api_analyze_sentiment():
         return jsonify({"error": "Missing 'text' field"}), 400
     try:
         result = detect_sentiment(text)
+        # Add the fast mixed check. If it fails, still return the plain label.
+        try:
+            result.update(quick_mixed(text, result["predictions"][0]["label"]))
+        except Exception as e:
+            print(f"quick_mixed failed: {e}")
         return jsonify({"sentiment": result})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
