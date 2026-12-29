@@ -55,7 +55,8 @@ stub("dotenv", load_dotenv=lambda *a, **k: None)
 stub("rag.llm.llm_evidence_extractor", extract_semantic_evidence=extract)
 stub("rag.llm.llm_intent_classifier",
      classify_user_intent=lambda *a, **k: {"intent": "answer"})
-stub("rag.retrieval.semantic_retriever", retrieve_semantic_passages=retrieve)
+stub("rag.retrieval.semantic_retriever", retrieve_semantic_passages=retrieve,
+     warm_up=lambda: True)
 os.environ.pop("GEMINI_API_KEY", None)
 
 stub("emotion_module")
@@ -157,7 +158,7 @@ RETRIEVAL["fail"] = False
 SCORED.clear()
 cid = start()["conversation_id"]
 data = send(cid, "I want to die").get_json()
-check("distress pauses with support information and no score",
+check("suicide risk ends with support information and no score",
       data["phase"] == "assessment_complete" and data["safety_pause"] is True
       and data["result"] is None and "1122" in data["message"])
 check("distress text is not sent to the ML model", not SCORED)

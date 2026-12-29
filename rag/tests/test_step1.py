@@ -130,9 +130,9 @@ for text in ["I want to stop worrying.",
 
 state = chat.create_assessment_state()
 result, output = turn(state, "I want to die")
-check("risk pauses the assessment",
+check("risk ends the assessment",
       result is None and "1122" in output
-      and state["conversation"]["termination_reason"] == "safety_pause")
+      and state["conversation"]["termination_reason"] == "safety_end")
 check("risk reply is not scored", not state["evidence_history"])
 
 # Every construct can be assessed to the end with fallback questions

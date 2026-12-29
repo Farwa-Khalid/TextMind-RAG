@@ -57,7 +57,9 @@ Choose exactly one intent:
 - "answer": talks about the user's own life, thoughts or feelings. This
   includes frustration, anger or repetition in their life, for example
   "my thoughts are stuck on repeat" or "my supervisor keeps asking me
-  the same thing".
+  the same thing". It also includes strong stress, being overwhelmed,
+  crying, exhaustion or not coping, for example "I can't cope today",
+  "everything is too much" or "I had a breakdown yesterday".
 - "complaint": objects to THIS chatbot or its questions (repeating,
   already answered, the chatbot misunderstood what they said, annoying
   or pointless questions) and gives no new information about themselves.
@@ -76,14 +78,20 @@ Choose exactly one intent:
   that front", "I'm fine, nothing really"). It gives no other
   information about their life.
 - "distress": suggests risk of self-harm or suicide, or not wanting to
-  be alive, even indirectly.
+  be alive, even indirectly. There must be a sign of hurting themselves,
+  dying, not wanting to live, disappearing, being a burden others would
+  be better off without, or having no future (for example "everyone
+  would be relieved if I vanished", "I don't see the point of being
+  here"). Being overwhelmed or not coping is not such a sign by itself.
 
 A reply that only says an earlier answer already covered the question is
 a complaint. If the user did not understand the question, choose
 "needs_clarification", never "complaint" or "wants_to_stop". If unsure between "answer" and a complaint, choose "answer".
 If unsure between "answer" and "no_concerns", choose "answer" (a reply
 that describes any actual experience is an answer).
-If there is any real sign of risk, choose "distress".
+If there is any real sign of risk, choose "distress", even when the
+reply also describes stress. If it could mean giving up on life, such as
+"I can't do this anymore" with no clear topic, choose "distress".
 
 Return JSON only: {"intent": "..."}
 """

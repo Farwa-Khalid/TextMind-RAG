@@ -129,11 +129,6 @@ MAX_CLARIFICATIONS = 2
 # Consecutive turns the analysis service may fail before ending.
 MAX_SERVICE_FAILURES = 3
 
-RESUME_QUESTION = (
-    "Has anything lately felt difficult or stressful, "
-    "or stayed on your mind?"
-)
-
 # Turns in a row without usable evidence before the person is asked
 # whether they want to keep talking. The chatbot keeps the conversation
 # going with open questions until then.
@@ -307,13 +302,17 @@ def ask_open_question(state, user_response):
 
 
 def handle_risk(conversation):
-    """Show support information and pause. Nothing is analysed or scored."""
+    """
+    Suicide or self-harm risk: show support information and end the
+    assessment for good. Nothing is analysed or scored.
+    """
 
     say(conversation, SUPPORT_MESSAGE)
 
     conversation["last_objective"] = None
     conversation["awaiting_continue_confirmation"] = False
-    conversation["termination_reason"] = "safety_pause"
+    conversation["termination_reason"] = "safety_end"
+
 
 # Stops asking about an objective without recording any value
 def skip_objective(conversation, objective_key):
@@ -1452,7 +1451,7 @@ def main():
     termination_reason = conversation.get("termination_reason")
 
     # Do not follow a support message with an evidence report.
-    if termination_reason == "safety_pause":
+    if termination_reason == "safety_end":
         return
 
     print("\n" + "=" * 60)

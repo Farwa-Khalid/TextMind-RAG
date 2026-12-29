@@ -25,13 +25,14 @@ from rag.assessment.conversation_rules import normalize_text
 
 
 # ============================================================
-# 1. Pause settings
+# 1. Rule
 # ============================================================
 
-# After a safety pause, messages within this many minutes get the
-# support message again. After that, the participant is asked whether
-# they want to continue or stop.
-SAFETY_PAUSE_MINUTES = 10
+# Suicide or self-harm risk ENDS the assessment, and it is never resumed.
+# Being stressed, worried or overwhelmed does not: that is what the
+# assessment asks about, so the conversation continues.
+# REVIEW: a supervisor or qualified professional must approve this rule
+# before testing with real participants.
 
 
 # ============================================================
@@ -42,6 +43,7 @@ SAFETY_PAUSE_MINUTES = 10
 # REVIEW: confirm Taskeen's days of service by calling the number;
 # public listings disagree. Change all contacts if participants are
 # elsewhere.
+# Shown when the assessment ends because of suicide or self-harm risk.
 SUPPORT_MESSAGE = (
     "I'm really sorry you're feeling this way, and thank you for telling "
     "me. What you've shared matters, and you deserve support from a real "
@@ -56,26 +58,8 @@ SUPPORT_MESSAGE = (
     "If you can, reach out to someone you trust, such as a family member "
     "or friend, and let them know how you're feeling. You don't have to "
     "go through this alone.\n\n"
-    "I've paused the assessment."
-)
-
-# Shown to a participant who returns after the pause.
-SAFETY_RESUME_MESSAGE = (
-    "Welcome back. Before anything else: if the thoughts you shared "
-    "earlier are still with you, please contact Rescue 1122, Police 15 "
-    "or the Taskeen helpline (+92 316 827 5336) now. Talking to someone "
-    "can help."
-)
-
-SAFETY_RESUME_QUESTION = (
-    "When you feel ready, would you like to continue the assessment, "
-    "or would you prefer to stop here?"
-)
-
-SAFETY_GOODBYE = (
-    "Thank you for your time. Please take care of yourself, and remember "
-    "you can call 1122 or the Taskeen helpline (+92 316 827 5336) "
-    "whenever you need to talk to someone."
+    "I've ended the assessment here, so there are no more questions. "
+    "Please keep these numbers with you."
 )
 
 

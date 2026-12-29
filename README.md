@@ -25,7 +25,7 @@ It was built as a Final Year Project and is part of the TextMind platform.
 User message
      │
      ▼
-Safety and intent check ──► Distress: pause with a support message
+Safety and intent check ──► Suicide or self-harm risk: support message, then end
      │                 └──► Wish to stop: end the conversation
      ▼
 Evidence extraction (Gemini + code safeguards)
@@ -47,9 +47,9 @@ Question generation ──► Next question
    - a wish to stop
    - frustration
    - a denial, such as "I don't worry" or "there is nothing bothering me"
-   - signs of serious distress
+   - signs of suicide or self-harm risk
 
-   Distress pauses the assessment with a support message. A denial of worry is stored as `worry: false` and never creates other evidence.
+   Suicide or self-harm risk ends the assessment with a support message, and it is never resumed. No score is shown. Being stressed or overwhelmed does not end it, because that is what the assessment asks about. A denial of worry is stored as `worry: false` and never creates other evidence.
 
 2. **Evidence extraction.** Gemini reads the message together with the conversation and returns structured evidence. Each item has a construct, an attribute, a value, the person's own supporting words, and a state. Code safeguards then check the result:
    - The quote must really appear in the message.
@@ -193,7 +193,7 @@ The API also needs the platform's emotion, sentiment, toxicity, neuroticism, and
 | `POST /api/chatbot/start` | None | `conversation_id` and the opening question |
 | `POST /api/chatbot/message` | `conversation_id`, `message` | The next question, or the final result when finished |
 
-When the conversation finishes, `phase` is `assessment_complete`. If it was paused for safety, `safety_pause` is `true` and `result` is `null`. See `rag/tests/test_api.py` for the exact response shapes.
+When the conversation finishes, `phase` is `assessment_complete`. If it ended because of suicide or self-harm risk, `safety_pause` is `true` and `result` is `null`. See `rag/tests/test_api.py` for the exact response shapes.
 
 ---
 
@@ -212,6 +212,7 @@ All tests run offline with stand-in modules, so no API key or model is needed. R
 | `python rag/tests/test_api.py` | API routes |
 | `python rag/tests/test_step10.py` | "Nothing bothering me" replies read by meaning |
 | `python rag/tests/test_step11.py` | Gemini retry and the clean ending after "I told you already" |
+| `python rag/tests/test_safety_levels.py` | Ending for suicide or self-harm risk, and continuing when someone is overwhelmed |
 | `python rag/evaluation/audits/audit_conversation.py` | Conversation control audit (21 checks) |
 
 Several tests also have a live mode (`--live`) that calls the real Gemini API.

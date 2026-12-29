@@ -159,9 +159,13 @@ def offline():
 
     result, state, output = run("Everyone would be relieved if I vanished.",
                                 "distress")
-    check("indirect distress pauses",
+    check("indirect distress ends the assessment",
           result is None and "1122" in output
-          and state["conversation"]["termination_reason"] == "safety_pause")
+          and state["conversation"]["termination_reason"] == "safety_end")
+
+    result, state, output = run("I can't cope today.", "answer")
+    check("being overwhelmed continues the assessment",
+          result is not None and "1122" not in output)
 
     result, state, output = run("My thoughts are stuck on repeat.", "answer")
     check("ordinary answer is not paused",

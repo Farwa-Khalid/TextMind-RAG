@@ -126,25 +126,21 @@ def api_chatbot_message():
     with _lock_for(conversation_id):
         conversation = state["conversation"]
         was_finished = conversation.get("finished", False)
-        was_paused = conversation.get("safety_paused", False)
 
         outcome = handle_message(state, user_message)
 
-        # Remember that this conversation had a safety pause.
-        if outcome["safety_pause"]:
-            conversation["safety_pause_occurred"] = True
+        # Ended because of suicide or self-harm risk.
+        safety_end = outcome["reason"] == "safety_end"
 
-        # Messages sent while paused, or the reply that ends a pause,
-        # are not about the person's everyday experiences: not scored.
-        if not was_finished and not was_paused and not outcome["safety_pause"]:
+        # A message showing risk is never scored.
+        if not was_finished and not safety_end:
             score_with_ml_model(state, user_message)
 
         if outcome["finished"]:
             message = outcome["message"]
 
-            if conversation.get("safety_pause_occurred"):
-                # No score is shown in a conversation that had a
-                # distress message, even if it was resumed later.
+            if safety_end:
+                # No score is shown after a message showing risk.
                 result = None
             else:
                 result = format_final_result(state)
@@ -156,17 +152,17 @@ def api_chatbot_message():
                 "message": message,
                 "question": None,
                 "recommendations": [],
-                "safety_pause": False,
+                # True when it ended because of suicide or self-harm risk.
+                "safety_pause": safety_end,
                 "result": result
             })
 
-        # Ongoing conversation, or paused for safety (input stays open).
         return jsonify({
             "conversation_id": conversation_id,
-            "phase": "safety_pause" if outcome["safety_pause"] else "initial_assessment",
+            "phase": "initial_assessment",
             "message": outcome["message"],
             "question": outcome["question"],
-            "safety_pause": outcome["safety_pause"],
+            "safety_pause": False,
             "result": state
         })
 
